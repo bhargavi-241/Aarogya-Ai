@@ -185,7 +185,7 @@ export default function UnderstandPage() {
       setValidationResult(finalValRes);
 
       // If document is identified as non-medical, halt and display rejection
-      if (finalValRes?.is_medical === false) {
+      if (finalValRes?.is_medical === false || finalValRes?.status === 'non_medical' || upRes.data.is_medical === false || upRes.data.success === false) {
         setUploading(false);
         setValidating(false);
         setOcrLoading(false);
@@ -876,7 +876,7 @@ Uric Acid: 7.8 mg/dL (3.5 - 7.2)`,
 
           {/* STATE 3: REJECTED NON-MEDICAL DOCUMENT */}
           {(validationResult.status === 'non_medical' || validationResult.is_medical === false) && (
-            <div className="bg-rose-50/90 border-2 border-rose-300 rounded-3xl p-6 sm:p-8 shadow-xs">
+            <div className="bg-rose-50/95 border-2 border-rose-400 rounded-3xl p-6 sm:p-8 shadow-sm">
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-rose-200 pb-5 mb-5">
                 <div className="flex items-center gap-3.5">
                   <div className="bg-rose-600 text-white p-3 rounded-2xl shadow-xs">
@@ -887,42 +887,59 @@ Uric Acid: 7.8 mg/dL (3.5 - 7.2)`,
                       ✕ Validation Check: Rejected
                     </span>
                     <h3 className="text-xl sm:text-2xl font-black text-rose-950 mt-1">
-                      ✕ Not a Medical Document
+                      ✕ Not a Medical Report or Doctor Prescription
                     </h3>
                   </div>
                 </div>
-                <div className="bg-white border border-rose-200 px-4 py-2 rounded-xl text-xs font-bold text-rose-900 shadow-2xs">
-                  Rejection Confidence: <span className="text-rose-600 font-extrabold text-sm">{Math.round(validationResult.confidence * 100)}%</span>
+                <div className="bg-white border border-rose-300 px-4 py-2 rounded-xl text-xs font-bold text-rose-900 shadow-2xs">
+                  Validation Status: <span className="text-rose-600 font-extrabold text-sm">Not Medical</span>
                 </div>
               </div>
 
               <div className="space-y-4">
-                <p className="text-sm text-rose-950 font-medium leading-relaxed">
-                  This file does not appear to be a medical prescription, laboratory report, diagnostic report, or other medical document.
-                </p>
+                <div className="bg-rose-100/90 border border-rose-300 rounded-2xl p-4 text-rose-950">
+                  <p className="text-base font-bold leading-relaxed flex items-start gap-2.5">
+                    <AlertCircle className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
+                    <span>This is not a medical report or doctor prescription. Please upload a valid medical report or doctor prescription.</span>
+                  </p>
+                </div>
 
-                <div className="bg-white/90 border border-rose-200 rounded-2xl p-4 text-xs space-y-2 text-rose-900">
-                  <p className="font-semibold text-rose-950">
+                <div className="bg-white/95 border border-rose-200 rounded-2xl p-4 text-xs space-y-2.5 text-rose-900">
+                  <p className="font-bold text-rose-950 text-sm">
                     Why was this document rejected?
                   </p>
                   <p className="text-slate-600 leading-relaxed">
-                    {validationResult.reason || 'Our multi-signal validator identified non-medical characteristics without clinical terminology, laboratory reference ranges, or prescription structures.'}
+                    {validationResult.reason || 'Our clinical validator checked this document for medical test measurements, clinical terminology, doctor credentials, and prescription structures, but none were detected.'}
                   </p>
-                  <div className="bg-rose-100/50 p-3 rounded-xl border border-rose-200 text-rose-900 text-xs">
-                    <strong>Accepted Document Types:</strong> Medical prescriptions, laboratory blood reports (CBC, Electrolytes, Glucose, Lipids, LFT, KFT), pathology reports, diagnostic imaging tests, or hospital discharge summaries.
+                  <div className="bg-rose-50 p-3.5 rounded-xl border border-rose-200 text-rose-900 text-xs space-y-1.5">
+                    <strong className="block text-rose-950 font-bold">Please upload one of the following accepted valid document types:</strong>
+                    <ul className="list-disc list-inside space-y-1 text-slate-700 pl-1">
+                      <li><strong>Doctor Prescriptions:</strong> Doctor / clinic letterhead, Rx symbol, prescribed medicines, dosages, and intake instructions.</li>
+                      <li><strong>Laboratory Blood Reports:</strong> CBC, Blood Glucose, HbA1c, Lipid Profile, LFT, KFT, Thyroid, Electrolytes, or Urine routine tests.</li>
+                      <li><strong>Diagnostic Imaging Reports:</strong> Ultrasound (USG), X-Ray, CT Scan, MRI, ECG / Echocardiography reports.</li>
+                      <li><strong>Hospital Summaries:</strong> Hospital discharge summary, clinical consultation notes, or pathology biopsy reports.</li>
+                    </ul>
                   </div>
                 </div>
 
                 <div className="pt-3 flex flex-wrap gap-3">
+                  <label className="px-6 py-3 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl shadow-xs text-xs sm:text-sm flex items-center gap-2 cursor-pointer transition-colors">
+                    <Upload className="h-4 w-4" />
+                    <span>Upload Valid Medical Report</span>
+                    <input
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.pdf"
+                      onChange={(e) => {
+                        if (e.target.files && e.target.files[0]) {
+                          handleFileSelect(e.target.files[0]);
+                        }
+                      }}
+                      className="hidden"
+                    />
+                  </label>
                   <button
                     onClick={handleResetUpload}
-                    className="px-6 py-3 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl shadow-xs text-xs sm:text-sm flex items-center gap-2"
-                  >
-                    <Upload className="h-4 w-4" /> Upload Valid Document
-                  </button>
-                  <button
-                    onClick={handleResetUpload}
-                    className="px-5 py-3 bg-white hover:bg-slate-50 text-slate-700 font-semibold border border-slate-200 rounded-xl text-xs sm:text-sm flex items-center gap-2"
+                    className="px-5 py-3 bg-white hover:bg-slate-50 text-slate-700 font-semibold border border-slate-200 rounded-xl text-xs sm:text-sm flex items-center gap-2 transition-colors"
                   >
                     <RefreshCw className="h-4 w-4" /> Try Again
                   </button>
@@ -1435,6 +1452,12 @@ Uric Acid: 7.8 mg/dL (3.5 - 7.2)`,
             fileId={uploadResult?.file_id}
             onVerificationComplete={handleVerificationDone}
             onExplainTerm={handleExplainSpecificTerm}
+            onParametersChange={(updatedParams) => {
+              setOcrData((prev) => ({
+                ...prev,
+                parameters: updatedParams,
+              }));
+            }}
           />
 
           {/* SECTION 8: UNDERSTAND YOUR REPORT (PLAIN-ENGLISH EXPLANATIONS) */}

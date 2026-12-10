@@ -136,8 +136,8 @@ export default function ReportComparisonModal({ isOpen, onClose, initialCurrentT
       else setValidationB(valRes.data);
 
       // 3. If NOT a medical document, trigger strict warning
-      if (isMed === false) {
-        const warnMsg = `Non-Medical File Warning: "${selectedFile.name}" was identified as a ${docType}. It does not contain valid clinical lab tests or medical report data. Please upload a genuine medical report.`;
+      if (isMed === false || valRes.data?.status === 'non_medical') {
+        const warnMsg = `This is not a medical report or doctor prescription. Please upload a valid medical report or doctor prescription ("${selectedFile.name}" was identified as non-medical).`;
         if (target === 'A') {
           setErrorA(warnMsg);
           setLoadingA(false);

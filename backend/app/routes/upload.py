@@ -87,7 +87,7 @@ async def upload_document(
     is_med = validation_result.get("is_medical")
 
     # If identified as non-medical, register and reject early
-    if is_med is False:
+    if is_med is False or validation_result.get("status") == "non_medical":
         report = Report(
             filename=safe_name,
             original_filename=file.filename or safe_name,
@@ -108,10 +108,12 @@ async def upload_document(
             "file_type": ext,
             "size_bytes": len(contents),
             "is_medical": False,
+            "status": "non_medical",
             "document_category": "Non-Medical",
             "document_type": validation_result.get("document_type", "non_medical"),
             "document_label": validation_result.get("document_label", "Non-Medical Document"),
-            "message": validation_result.get("message", "Uploaded document is not a medical report or doctor prescription."),
+            "message": "This is not a medical report or doctor prescription. Please upload a valid medical report or doctor prescription.",
+            "reason": validation_result.get("reason", "This document does not contain medical laboratory parameters, clinical findings, or doctor prescription details."),
             "validation": validation_result,
             **validation_result
         }
@@ -128,6 +130,49 @@ async def upload_document(
     except Exception as proc_err:
         logger.warning("Automated process_document on upload encountered error for %s: %s", safe_name, proc_err)
         doc_res = {}
+
+    # Safety Check: If validation was uncertain, check if process_document found ANY clinical data
+    has_clinical_data = bool(
+        doc_res.get("parameters") or
+        (doc_res.get("prescription") and len(doc_res.get("prescription", {}).get("medicines", [])) > 0) or
+        doc_res.get("findings") or
+        doc_res.get("measurements") or
+        validation_result.get("medical_score", 0) >= 20
+    )
+
+    if not has_clinical_data and is_med is not True:
+        report = Report(
+            filename=safe_name,
+            original_filename=file.filename or safe_name,
+            ocr_text=doc_res.get("raw_text") or validation_result.get("extracted_text"),
+            status="rejected_non_medical"
+        )
+        db.add(report)
+        db.commit()
+        db.refresh(report)
+
+        logger.info("Uncertain document id=%d rejected as non-medical due to lack of clinical data (%s)", report.id, safe_name)
+        return {
+            "success": False,
+            "file_id": report.id,
+            "filename": safe_name,
+            "original_filename": file.filename,
+            "file_path": str(dest_path),
+            "file_type": ext,
+            "size_bytes": len(contents),
+            "is_medical": False,
+            "status": "non_medical",
+            "document_category": "Non-Medical",
+            "document_type": "non_medical",
+            "document_label": "Non-Medical Document",
+            "message": "This is not a medical report or doctor prescription. Please upload a valid medical report or doctor prescription.",
+            "reason": "Detailed OCR analysis detected no clinical laboratory parameters, doctor prescriptions, or diagnostic findings in this document.",
+            "validation": {
+                **validation_result,
+                "is_medical": False,
+                "status": "non_medical"
+            }
+        }
 
     # Determine canonical category: Doctor Prescription vs Medical Report
     is_rx = (

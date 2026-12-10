@@ -84,9 +84,10 @@ HOSPITAL_CLINIC_TERMS = [
     r"\bnursing\s+home\b", r"\bdiagnostic\s+cent(?:er|re)\b", r"\bpathology\s+lab\b",
     r"\bclinical\s+lab(?:oratory)?\b", r"\blaboratory\s+services\b", r"\bmedicare\b",
     r"\bhealth\s+services\b", r"\bmultispeciality\b", r"\bdr\.?\s+[A-Za-z]+",
-    r"\bdoctor\b", r"\bphysician\b", r"\bconsultant\b", r"\bpathologist\b",
-    r"\bradiologist\b", r"\bsurgeon\b", r"\bmbbs\b", r"\bmd\b", r"\bms\b", r"\bdnb\b",
-    r"\bdrlogy\b", r"\bmindray\b", r"\bmedical\s+lab\s*technician\b", r"\bdmlt\b", r"\bbmlt\b"
+    r"\bdoctor\b", r"\bphysician\b", r"\bpathologist\b",
+    r"\bradiologist\b", r"\bsurgeon\b", r"\bmbbs\b", r"\bdnb\b",
+    r"\bdrlogy\b", r"\bmindray\b", r"\bmedical\s+lab\s*technician\b", r"\bdmlt\b", r"\bbmlt\b",
+    r"\bmedical\s+consultant\b", r"\bconsultant\s+physician\b", r"\bconsultant\s+doctor\b"
 ]
 
 PATIENT_METADATA_TERMS = [
@@ -205,7 +206,8 @@ NON_MEDICAL_GOVT_ID = [
     r"\bincome\s+tax\s+department\b", r"\bpermanent\s+account\s+number\b", r"\bpan\s+card\b",
     r"\belection\s+commission\s+of\s+india\b", r"\bvoter\s+id\b", r"\bdriving\s+licen[sc]e\b",
     r"\brepublic\s+of\s+india\b", r"\bpassport\b", r"\bgovernment\s+of\s+india\b",
-    r"\bfather['’]?s\s+name\b"
+    r"\bfather['’]?s\s+name\b", r"\bbirth\s+certificate\b", r"\bration\s+card\b",
+    r"\bvehicle\s+registration\b", r"\brc\s+book\b", r"\bcaste\s+certificate\b"
 ]
 
 NON_MEDICAL_ACADEMIC = [
@@ -214,14 +216,19 @@ NON_MEDICAL_ACADEMIC = [
     r"\buniversity\b", r"\bcollege\b", r"\bsemester\b",
     r"\bsubject\s*code\b", r"\bprofessor\b", r"\bsubmission\s*date\b",
     r"\bhomework\b", r"\bsyllabus\b", r"\bcourse\s+title\b", r"\bb\.?tech\b",
-    r"\bm\.?tech\b", r"\bb\.?sc\b", r"\bquestion\s*\d+\b", r"\bdeadlock\b", r"\bstudent\s*name\b"
+    r"\bm\.?tech\b", r"\bb\.?sc\b", r"\bquestion\s*\d+\b", r"\bdeadlock\b", r"\bstudent\s*name\b",
+    r"\bhall\s+ticket\b", r"\badmit\s+card\b", r"\bmarksheet\b", r"\bgrade\s+sheet\b",
+    r"\bcurriculum\b"
 ]
 
 NON_MEDICAL_FINANCIAL = [
     r"\btax\s+invoice\b", r"\binvoice\s*no\.?\b", r"\bbill\s+to\b", r"\bsubtotal\b",
     r"\bgstin\b", r"\btotal\s+amount\b", r"\bdebit\s+card\b", r"\bcredit\s+card\b",
     r"\bbank\s+statement\b", r"\baccount\s*no\.?\b", r"\bifsc\b", r"\bshipping\s+address\b",
-    r"\bwireless\s+keyboard\b", r"\busb\s+mouse\b", r"\bcash\s+memo\b"
+    r"\bwireless\s+keyboard\b", r"\busb\s+mouse\b", r"\bcash\s+memo\b", r"\breceipt\b",
+    r"\bpayment\s+receipt\b", r"\border\s+id\b", r"\bpayment\s+successful\b",
+    r"\btransaction\s+id\b", r"\bupi\s+id\b", r"\bgst\s*no\b", r"\bamount\s+paid\b",
+    r"\bbalance\s+due\b", r"\bgrand\s+total\b", r"\bretail\s+invoice\b", r"\bpurchase\s+order\b"
 ]
 
 NON_MEDICAL_RESUME = [
@@ -805,20 +812,23 @@ def classify_medical_text(
     # Decision Layer: 3 States (Medical / Uncertain / Non-Medical)
     # -----------------------------------------------------------------------
 
-    # State 3: Clearly Non-Medical (Explicit negative evidence required)
-    if (total_negative_signals >= 3 and total_medical_score < 20) or (total_negative_signals >= 1 and total_medical_score == 0 and len(raw_text.split()) >= 15):
+    # RULE 1: Explicit Non-Medical Category Detected (ID, Invoice, Assignment, Resume, etc.)
+    if total_negative_signals >= 1 and total_medical_score < 25:
         if matched_id:
             neg_type = "non_medical_id"
-            neg_reason = "Government Identity Card / Certificate markers detected (Aadhaar, PAN, Voter ID, etc.)"
+            neg_reason = "Government Identity Card / Certificate markers detected (Aadhaar, PAN, Voter ID, Passport, etc.)"
         elif matched_academic:
             neg_type = "non_medical_academic"
             neg_reason = "College / Academic Assignment markers detected"
         elif matched_financial:
             neg_type = "non_medical_financial"
-            neg_reason = "Tax Invoice / Commercial Bill markers detected"
-        else:
+            neg_reason = "Commercial Bill / Financial Invoice / Purchase Receipt markers detected"
+        elif matched_resume:
             neg_type = "non_medical_resume"
-            neg_reason = "Curriculum Vitae / Resume markers detected"
+            neg_reason = "Curriculum Vitae / Resume / Employment document markers detected"
+        else:
+            neg_type = "non_medical"
+            neg_reason = "Non-medical document characteristics detected"
 
         return {
             "is_medical": False,
@@ -826,19 +836,63 @@ def classify_medical_text(
             "document_type": neg_type,
             "document_label": "Non-Medical Document",
             "document_category": "Non-Medical",
-            "confidence": 0.96,
+            "confidence": 0.98,
             "medical_score": total_medical_score,
             "reason": neg_reason,
             "matched_indicators": [],
             "negative_indicators": [neg_reason],
-            "message": f"✕ Not a Medical Document. This file does not appear to be a medical prescription, laboratory report, diagnostic report, or other medical document ({neg_reason}).",
+            "message": "This is not a medical report or doctor prescription. Please upload a valid medical report or doctor prescription.",
             "debug": debug_diagnostics
         }
 
-    # State 1: High/Moderate Confidence Medical Document (Score >= 8 or positive indicators or visual table)
-    if total_medical_score >= 8 or len(all_positive_indicators) >= 1 or (has_visual_table and total_negative_signals == 0):
+    # RULE 2: Zero Medical Indicators (Random photos, blank scans, wallpapers, selfies, non-medical graphics)
+    if total_medical_score == 0 and len(all_positive_indicators) == 0:
+        return {
+            "is_medical": False,
+            "status": "non_medical",
+            "document_type": "non_medical",
+            "document_label": "Non-Medical File",
+            "document_category": "Non-Medical",
+            "confidence": 0.96,
+            "medical_score": 0,
+            "reason": "No clinical test names, laboratory parameters, doctor credentials, or prescription medications were detected in this file.",
+            "matched_indicators": [],
+            "negative_indicators": ["No medical report or doctor prescription details detected"],
+            "message": "This is not a medical report or doctor prescription. Please upload a valid medical report or doctor prescription.",
+            "debug": debug_diagnostics
+        }
+
+    # RULE 3: General Text without Clinical Markers (Articles, essays, books, notices, general notes)
+    if total_medical_score < 8 and score_test_names == 0 and score_rx_structure == 0 and structured_rows_found == 0 and score_diagnostic == 0 and score_discharge == 0:
+        return {
+            "is_medical": False,
+            "status": "non_medical",
+            "document_type": "non_medical",
+            "document_label": "Non-Medical Text Document",
+            "document_category": "Non-Medical",
+            "confidence": 0.94,
+            "medical_score": total_medical_score,
+            "reason": "Text extracted contains general non-medical content with no clinical test measurements, laboratory reference ranges, or prescription orders.",
+            "matched_indicators": [],
+            "negative_indicators": ["No clinical test names or prescription orders found"],
+            "message": "This is not a medical report or doctor prescription. Please upload a valid medical report or doctor prescription.",
+            "debug": debug_diagnostics
+        }
+
+    # RULE 4: Confirmed Medical Document (Doctor Prescription, Laboratory Blood Report, Diagnostic Imaging, Discharge Summary)
+    # Must have genuine clinical evidence (score >= 12, or test names, or rx structure, or structured test rows, or diagnostic findings)
+    has_strong_medical_signal = (
+        total_medical_score >= 12 or
+        score_test_names >= 5 or
+        score_rx_structure >= 5 or
+        structured_rows_found >= 1 or
+        score_diagnostic >= 5 or
+        score_discharge >= 6
+    )
+
+    if has_strong_medical_signal:
         effective_score = max(total_medical_score, 20)
-        conf_val = round(min(0.80 + (effective_score / 350.0), 0.98), 2)
+        conf_val = round(min(0.82 + (effective_score / 350.0), 0.99), 2)
         doc_category = "Doctor Prescription" if doc_type == "prescription" else "Medical Report"
         return {
             "is_medical": True,
@@ -855,24 +909,8 @@ def classify_medical_text(
             "debug": debug_diagnostics
         }
 
-    # State 3b: Clear Non-Medical Document with Substantial Text (Essays, Articles, Non-Medical Text)
-    if len(raw_text.split()) >= 30 and total_medical_score == 0 and len(all_positive_indicators) == 0:
-        return {
-            "is_medical": False,
-            "status": "non_medical",
-            "document_type": "non_medical",
-            "document_label": "Non-Medical File",
-            "document_category": "Non-Medical",
-            "confidence": 0.90,
-            "medical_score": 0,
-            "reason": "Text extracted contains non-medical content with no clinical parameters or health records.",
-            "matched_indicators": [],
-            "negative_indicators": ["No medical document characteristics detected"],
-            "message": "✕ Not a Medical Document. The text in this file contains no medical test names, prescriptions, or clinical parameters.",
-            "debug": debug_diagnostics
-        }
-
-    # State 2: Uncertain / Low text density (Handwritten / Scanned Report / Low OCR / Ambiguous) - NEVER falsely reject!
+    # RULE 5: Borderline / Low OCR Clarity Medical Document (Review Needed)
+    # Some clinical words were spotted (e.g. faint "hospital" or "hb"), but score is between 5 and 11
     doc_category = "Doctor Prescription" if (matched_prescription or "rx" in norm_text) else "Medical Report"
     return {
         "is_medical": None,
@@ -880,12 +918,12 @@ def classify_medical_text(
         "document_type": "uncertain",
         "document_label": "Document Under Review (Uncertain)",
         "document_category": doc_category,
-        "confidence": 0.60,
-        "medical_score": max(total_medical_score, 15),
-        "reason": "Document could not be classified confidently due to low OCR text density or layout ambiguity.",
-        "matched_indicators": all_positive_indicators if all_positive_indicators else ["Document structure detected"],
+        "confidence": 0.55,
+        "medical_score": max(total_medical_score, 10),
+        "reason": "Low OCR clarity or faint text. Partial medical terms were detected, but cannot be verified with high confidence.",
+        "matched_indicators": all_positive_indicators if all_positive_indicators else ["Partial clinical terms detected"],
         "negative_indicators": ["Low OCR contrast or small font"],
-        "message": "⚠ Document Under Review. OCR text density is low. You can still proceed directly with clinical extraction.",
+        "message": "⚠ Document Under Review. OCR text density is low. Please verify the document or upload a clearer copy.",
         "debug": debug_diagnostics
     }
 
@@ -954,7 +992,7 @@ def classify_medical_document(file_path: str, file_type: str) -> dict[str, Any]:
                 "reason": doc_reason,
                 "matched_indicators": [],
                 "negative_indicators": [doc_reason],
-                "message": f"✕ Not a Medical Document. This file appears to be a {doc_label} ({doc_reason}). Please upload a valid medical report or prescription.",
+                "message": "This is not a medical report or doctor prescription. Please upload a valid medical report or doctor prescription.",
                 "debug": {
                     "source": "gemini_vision"
                 },
